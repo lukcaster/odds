@@ -18,6 +18,10 @@ export function HelpModal() {
         <p style={p}>Historia z podziałem na <strong>oczekujące / wygrane / przegrane</strong>. Zakłady na rozegrane mecze rozstrzygają się automatycznie z wyników, a status zawsze możesz zmienić ręcznie (klik w zakład → szczegóły). Widać tam datę meczu i możesz poprawić kurs, jeśli u buka był inny.</p>
         <div style={h}>🎯 Polecane</div>
         <p style={p}>Top zakłady z najbliższej kolejki, posortowane wg Kryterium Kelly'ego.</p>
+        <div style={h}>🙅 Nie zgadzasz się z typem?</div>
+        <p style={p}>W arkuszu zakładu obok propozycji modelu masz przyciski <strong>„obstaw przeciwnie"</strong>. Przy handicapie to ta sama linia odwrócona — jak model mówi <em>Dallas -3.5</em>, Ty możesz wziąć <em>goście +3.5</em> (a nie samą wygraną rywala). Kurs i stawkę możesz nadpisać na te, które masz realnie u buka.</p>
+        <div style={h}>🎟️ Kupon kombo (AKO)</div>
+        <p style={p}>Kilka typów na jednym kuponie, jedna stawka — jak na kuponie w STS. Dodaj typy przyciskiem <strong>+ kupon</strong> (w Polecanych lub w arkuszu zakładu), otwórz kupon z paska na dole i zapisz. Kurs to iloczyn pozycji, a kupon rozlicza się po ostatnim meczu: jedna przegrana pozycja = przepadł cały kupon, zwrot pozycji wypada z mnożenia. W statystykach kupon liczy się jako <strong>jeden zakład</strong>, więc bilans i ROI się zgadzają. Pamiętaj: razem z kursem mnoży się też marża buka, więc kombo zwykle ma gorszą wartość oczekiwaną niż te same typy pojedynczo.</p>
         <div style={h}>📊 Power Ranking</div>
         <p style={p}>Siła drużyn liczona wg <strong>ELO z realnych wyników</strong> meczów. Możesz dać 👍/👎, czy zgadzasz się z pozycją drużyny — to opinia społeczności, nie zmienia samego algorytmu.</p>
         <div style={h}>⚽ Graj</div>

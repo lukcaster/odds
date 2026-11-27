@@ -14,6 +14,8 @@ import { BetSheet } from './components/BetSheet';
 import { BetDetailModal } from './components/BetDetailModal';
 import { KellyModal } from './components/KellyModal';
 import { HelpModal } from './components/HelpModal';
+import { CouponSheet } from './components/CouponSheet';
+import { CouponBar } from './components/CouponBar';
 
 const SCREENS: Record<string, React.ComponentType<any>> = {
   'disclaimer': Disclaimer,
@@ -29,16 +31,23 @@ const SCREENS: Record<string, React.ComponentType<any>> = {
   'backtest': Backtest,
 };
 
+/** Przed zalozeniem profilu nie ma czym obstawiac — pasek kuponu tam nie wchodzi. */
+const COUPON_BAR_HIDDEN: string[] = ['disclaimer', 'profile-setup'];
+
 export function App() {
-  const { screen, toast, sheet, betDetailId, helpOpen, kellyInfo } = useApp();
+  const { screen, toast, sheet, betDetailId, helpOpen, kellyInfo, couponOpen, coupon } = useApp();
   const Screen = SCREENS[screen.name] || Menu;
+  const showCouponBar = coupon.length > 0 && !COUPON_BAR_HIDDEN.includes(screen.name)
+    && !sheet && !couponOpen && !betDetailId;
 
   return (
     <>
       <div className="screen active">
         <Screen params={screen.params} />
       </div>
+      {showCouponBar && <CouponBar />}
       {sheet && <BetSheet />}
+      {couponOpen && <CouponSheet />}
       {betDetailId && <BetDetailModal />}
       {kellyInfo && <KellyModal />}
       {helpOpen && <HelpModal />}

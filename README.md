@@ -54,6 +54,19 @@ serwer zwraca podpowiedź zamiast 404.
   większa różnica bramek = większy ruch). Bez hardkodu. Użytkownicy mogą dać 👍/👎
   do pozycji drużyny — to **sentyment społeczności obok algorytmu** (nie zmienia matmy).
 - **⚽ Graj** – wybór ligi i przegląd meczów z kursami + analiza po rozwinięciu.
+- **🙅 Typ przeciwny** – przy każdej propozycji modelu arkusz pokazuje też
+  *drugą stronę tego samego rynku*: dla handicapu to odwrócona linia
+  (`dom -3.5` → `goście +3.5`), dla sumy goli druga strona linii, a w piłce
+  przeciwieństwem „1” jest „X2”. Kurs bierzemy realny — z kursów meczu albo
+  z analizy (serwer dokłada go w polu `counter`); czego buk nie wystawia, tego
+  nie pokazujemy. Kurs i stawkę można w arkuszu nadpisać na te z własnego buka.
+- **🎟️ Kupon kombo (AKO)** – kilka typów na jednym kuponie i jedna stawka.
+  Pozycje dodaje się przyciskiem **+ kupon** (Polecane / analiza meczu /
+  arkusz zakładu), kupon żyje w `localStorage` i wisi na pasku na dole ekranu.
+  Kurs to iloczyn nóg, szansa – iloczyn szans. Rozliczanie idzie **noga po
+  nodze** przez `/api/settle` (id `<kupon>::<nr nogi>`): jedna przegrana
+  pozycja przewraca kupon, zwrot (push) wypada z mnożenia. W statystykach
+  kupon liczy się jako **jeden zakład**, więc bilans, win rate i ROI się zgadzają.
 - **👤 Profil** – nick i bankroll (podstawa do wyliczenia kwoty zakładu).
 
 Kwota zakładu = **frakcyjny Kelly (¼)** liczony od bankrolla — ostrożne podejście

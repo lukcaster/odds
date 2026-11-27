@@ -610,7 +610,7 @@
         }
 
         /* ── Bottom sheet (modal) ── */
-        #sheet {
+        #sheet, #coupon-sheet {
             position: fixed; left: 0; right: 0;
             bottom: -100%;
             background: var(--surface);
@@ -621,7 +621,7 @@
             overflow-y: auto;
             padding-bottom: 32px;
         }
-        #sheet.open { bottom: 0; }
+        #sheet.open, #coupon-sheet.open { bottom: 0; }
 
         .sheet-handle {
             width: 36px; height: 4px;
@@ -825,4 +825,169 @@
         @media (max-width: 380px) {
             .bt-row-band { width: 62px; }
             .bt-row-nums { width: 80px; }
+        }
+
+        /* ── Typy przeciwne w arkuszu ("nie zgadzam sie z modelem") ── */
+        .sheet-section-label.counter-label {
+            margin-top: 16px; padding-top: 12px;
+            border-top: 1px dashed var(--border);
+            color: var(--warn);
+        }
+        .outcome-btn.counter { background: #fff8f0; border-color: rgba(245,124,0,0.35); }
+        .outcome-btn.counter .outcome-btn-market { color: var(--warn); }
+        .outcome-btn.counter.selected { background: rgba(245,124,0,0.12); border-color: var(--warn); }
+        .outcome-btn.counter.selected .outcome-btn-odds,
+        .outcome-btn.counter.selected .outcome-btn-label,
+        .outcome-btn.counter.selected .outcome-btn-implied { color: #b45309; }
+        .counter-note { font-size: 11px; line-height: 1.5; color: var(--text-dim); margin-top: 8px; }
+
+        /* ── Reczna korekta kursu i stawki ── */
+        .odds-edit-row {
+            display: flex; align-items: center; gap: 8px;
+            background: var(--bg); border-radius: 12px;
+            padding: 10px 12px; margin-bottom: 14px;
+        }
+        .odds-edit-lbl { font-size: 11px; color: var(--text-dim); flex: 1; }
+        .odds-edit-input {
+            width: 86px; padding: 7px 9px; text-align: right;
+            border: 1px solid var(--border); border-radius: 9px;
+            background: var(--surface); color: var(--primary-dark);
+            font-size: 17px; font-weight: 800; outline: none;
+        }
+        .odds-edit-reset {
+            border: 1px solid var(--border); background: var(--surface);
+            color: var(--text-dim); border-radius: 9px;
+            padding: 7px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+            white-space: nowrap;
+        }
+        .stake-edit {
+            background: var(--bg); border-radius: 12px;
+            padding: 12px; margin: 4px 0 10px;
+        }
+        .stake-edit-row { display: flex; align-items: center; gap: 8px; }
+        .stake-edit-lbl { font-size: 12px; color: var(--text-dim); flex: 1; }
+        .stake-edit-input {
+            width: 96px; padding: 8px 10px; text-align: right;
+            border: 1px solid var(--border); border-radius: 9px;
+            background: var(--surface); color: var(--primary-dark);
+            font-size: 19px; font-weight: 800; outline: none;
+        }
+        .stake-edit-cur { font-size: 12px; font-weight: 700; color: var(--primary); }
+        .stake-edit-note { font-size: 11px; line-height: 1.5; color: var(--text-dim); margin-top: 8px; }
+
+        .combo-add-btn {
+            width: 100%; margin-top: 8px; padding: 14px;
+            border: 2px solid var(--border); border-radius: 12px;
+            background: var(--surface); color: var(--primary-dark);
+            font-size: 15px; font-weight: 700; cursor: pointer;
+        }
+        .combo-add-btn:active { transform: scale(0.98); opacity: 0.85; }
+
+        /* ── Kupon kombo: pasek + arkusz ── */
+        .coupon-bar {
+            position: fixed; left: 10px; right: 10px; bottom: 12px;
+            display: flex; align-items: center; gap: 10px;
+            background: var(--primary); color: #fff;
+            border-radius: 16px; padding: 11px 14px;
+            box-shadow: 0 6px 20px rgba(21,101,192,0.35);
+            z-index: 90; cursor: pointer;
+        }
+        .coupon-bar:active { transform: scale(0.99); }
+        .coupon-bar-badge {
+            background: rgba(255,255,255,0.22); border-radius: 12px;
+            padding: 5px 9px; font-size: 14px; font-weight: 800; white-space: nowrap;
+        }
+        .coupon-bar-txt { flex: 1; min-width: 0; }
+        .coupon-bar-title { font-size: 14px; font-weight: 800; }
+        .coupon-bar-sub { font-size: 11px; opacity: 0.85; margin-top: 1px; }
+        .coupon-bar-cta { font-size: 12px; font-weight: 700; opacity: 0.9; white-space: nowrap; }
+        /* zeby pasek nie zaslanial konca listy na ekranie */
+        body.with-coupon-bar .screen.active > div:last-child { padding-bottom: 92px; }
+
+        .coupon-empty {
+            font-size: 13px; line-height: 1.6; color: var(--text-dim);
+            background: var(--bg); border-radius: 12px; padding: 14px;
+        }
+        .coupon-leg {
+            display: flex; align-items: center; gap: 10px;
+            background: var(--bg); border-radius: 12px;
+            padding: 10px 12px; margin-bottom: 8px;
+        }
+        .coupon-leg-main { flex: 1; min-width: 0; }
+        .coupon-leg-match { font-size: 13px; font-weight: 700; }
+        .coupon-leg-meta { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+        .coupon-leg-pick { font-size: 12px; color: var(--primary-dark); font-weight: 700; margin-top: 4px; }
+        .coupon-leg-prob { font-weight: 400; color: var(--text-dim); }
+        .coupon-leg-odds { flex-shrink: 0; text-align: center; }
+        .coupon-leg-odds input {
+            width: 68px; padding: 6px 7px; text-align: right;
+            border: 1px solid var(--border); border-radius: 9px;
+            background: var(--surface); color: var(--primary-dark);
+            font-size: 15px; font-weight: 800; outline: none;
+        }
+        .coupon-leg-odds-lbl { font-size: 9px; color: var(--text-dim); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.4px; }
+        .coupon-leg-del {
+            flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%;
+            border: 1px solid rgba(229,57,53,0.25); background: var(--surface);
+            color: var(--danger); font-size: 14px; font-weight: 800; cursor: pointer; line-height: 1;
+        }
+
+        .coupon-sum { display: flex; gap: 8px; margin-bottom: 14px; }
+        .coupon-sum-cell { flex: 1; background: var(--bg); border-radius: 12px; padding: 10px 6px; text-align: center; }
+        .coupon-sum-lbl { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.4px; }
+        .coupon-sum-val { font-size: 20px; font-weight: 900; color: var(--primary-dark); margin-top: 3px; }
+
+        .coupon-hint { font-size: 11px; color: var(--warn); text-align: center; margin-top: 8px; }
+        .coupon-clear-btn {
+            width: 100%; margin-top: 10px; padding: 11px;
+            border: 1px solid rgba(229,57,53,0.3); border-radius: 12px;
+            background: var(--surface); color: var(--danger);
+            font-size: 13px; font-weight: 700; cursor: pointer;
+        }
+        .coupon-confirm {
+            margin-top: 10px; padding: 12px;
+            border: 1px solid rgba(229,57,53,0.3); border-radius: 12px; background: var(--danger-dim);
+        }
+        .coupon-confirm-txt { font-size: 13px; color: #9a3412; margin-bottom: 10px; }
+        .coupon-confirm-row { display: flex; gap: 8px; }
+        .coupon-confirm-yes {
+            flex: 1; padding: 10px; border: none; border-radius: 10px;
+            background: var(--danger); color: #fff; font-weight: 700; cursor: pointer;
+        }
+        .coupon-confirm-no {
+            flex: 1; padding: 10px; border: 1px solid var(--border); border-radius: 10px;
+            background: var(--surface); color: var(--text-dim); font-weight: 700; cursor: pointer;
+        }
+
+        /* ── Kupon na liscie zakladow ── */
+        .combo-legs { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
+        .combo-leg-mini {
+            display: flex; align-items: center; gap: 7px;
+            font-size: 11px; color: var(--text-dim);
+            background: var(--bg); border-radius: 8px; padding: 5px 8px;
+        }
+        .combo-leg-mini.won  { background: #e8f5e9; color: #2e7d32; }
+        .combo-leg-mini.lost { background: #ffebee; color: #c62828; }
+        .combo-leg-mini.void { background: #eef2ff; color: #4338ca; }
+        .combo-leg-mini-mark { font-weight: 800; width: 11px; flex-shrink: 0; }
+        .combo-leg-mini-txt  { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .combo-leg-mini-odds { font-weight: 800; flex-shrink: 0; }
+
+        /* ── Polecane: akcje na karcie ── */
+        .rec-actions {
+            display: flex; align-items: center; gap: 8px;
+            margin-top: 10px; padding-top: 9px; border-top: 1px dashed var(--border);
+        }
+        .rec-actions .rec-cta { flex: 1; margin: 0; padding: 0; border: none; text-align: left; }
+        .rec-coupon-btn {
+            flex-shrink: 0; border: 1px solid var(--border); border-radius: 10px;
+            background: var(--surface); color: var(--primary-dark);
+            padding: 8px 11px; font-size: 12px; font-weight: 800; cursor: pointer;
+        }
+        .rec-coupon-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+        .rec-coupon-btn:active { transform: scale(0.97); }
+        .rec-combo-hint {
+            background: var(--primary-light); border: 1px solid var(--border);
+            border-radius: 12px; padding: 11px 13px; margin-bottom: 12px;
+            font-size: 12px; line-height: 1.55; color: var(--text);
         }

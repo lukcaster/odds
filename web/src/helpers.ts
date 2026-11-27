@@ -17,6 +17,37 @@ export interface Bet {
   result?: 'pending' | 'won' | 'lost' | 'void';
   homeScore?: number;
   awayScore?: number;
+  /** Brak pola = pojedynczy (tak wyglada historia sprzed kuponow). */
+  kind?: 'single' | 'combo';
+  /** Kupon kombo (AKO): pozycje. Kazda rozliczana osobno, kupon z nich wynika. */
+  legs?: BetLeg[];
+}
+
+/**
+ * Jedna pozycja na kuponie kombo. Ma wlasny wynik, bo buk rozlicza noga po
+ * nodze: jedna przegrana zabiera caly kupon, a zwrot (push) wypada z mnozenia.
+ */
+export interface BetLeg {
+  matchId?: string;
+  league: string;
+  match: string;
+  home?: string;
+  away?: string;
+  commenceTime?: string | null;
+  outcome: string;
+  /** Etykieta typu zapisana przy dodawaniu — np. „Dom -3.5”. */
+  label?: string;
+  odds: number;
+  userProb?: number;
+  result?: 'pending' | 'won' | 'lost' | 'void';
+  homeScore?: number;
+  awayScore?: number;
+}
+
+/** Pozycja w budowanym kuponie — jeszcze nie zapisanym w historii. */
+export interface CouponLeg extends BetLeg {
+  matchId: string;
+  label: string;
 }
 
 /**
@@ -35,6 +66,8 @@ export interface Pick {
   prob?: number;
   marketLabel?: string;
   bookmakerName?: string;
+  /** Typ przeciwny do propozycji modelu — dla „nie zgadzam sie z tym typem”. */
+  counter?: boolean;
 }
 
 /**
@@ -61,6 +94,134 @@ export function build1x2Picks(match: any): Pick[] {
   }
   return list;
 }
+
+/**
+ * Kurs danego typu z danych meczu (`/api/odds`): 1X2 wprost od buka, podwojna
+ * szansa policzona z 1X2, handicap z listy linii. `null` = nie wiemy
+ * (np. suma goli — ta jest tylko w analizie meczu).
+ */
+export function oddsForOutcome(match: any, outcome: string): { odds: number; estimated?: boolean; bookmakerName?: string } | null {
+  const o = match?.odds;
+  const sp = parseSpread(outcome);
+  if (sp) {
+    // Linia moze byc u innego buka niz 1X2 — bierzemy te, ktora faktycznie wisi.
+    const line = (match?.spreads || []).find((x: any) => x.side === sp.side && String(x.point) === String(parseFloat(sp.line)));
+    return line ? { odds: line.odds, bookmakerName: line.bookmaker } : null;
+  }
+  if (!o) return null;
+  if (outcome === 'home' || outcome === 'draw' || outcome === 'away') {
+    const v = o[outcome];
+    return v != null ? { odds: v, bookmakerName: o.bookmaker } : null;
+  }
+  const dcPair: Record<string, string[]> = { '1X': ['home', 'draw'], '12': ['home', 'away'], X2: ['draw', 'away'] };
+  if (dcPair[outcome]) {
+    const [a, b] = dcPair[outcome].map(k => o[k]);
+    if (a == null || b == null) return null;
+    return { odds: (a * b) / (a + b), estimated: true };
+  }
+  return null;
+}
+
+/**
+ * Typ przeciwny — czyli „co obstawiam, jak nie wierze w propozycje modelu”.
+ * Dla handicapu to ta sama linia z drugiej strony (Dallas -3.5 → goscie +3.5),
+ * a nie zwykla wygrana rywala. Dla 1X2 w pilce przeciwienstwem „1” jest „X2”,
+ * bo remis tez oznacza, ze gospodarz nie wygral.
+ */
+export function mirrorOutcome(outcome: string, hasDraw: boolean): string | null {
+  if (!hasDraw) {
+    if (outcome === 'home') return 'away';
+    if (outcome === 'away') return 'home';
+  }
+  const fixed: Record<string, string> = {
+    home: 'X2', X2: 'home', away: '1X', '1X': 'away', draw: '12', '12': 'draw',
+    btts_yes: 'btts_no', btts_no: 'btts_yes',
+  };
+  if (fixed[outcome]) return fixed[outcome];
+  const t = parseTotals(outcome);
+  if (t) return `${t.dir === 'over' ? 'under' : 'over'}_${t.line}`;
+  const sp = parseSpread(outcome);
+  if (sp) return `spread_${sp.side === 'home' ? 'away' : 'home'}_${-parseFloat(sp.line)}`;
+  return null;
+}
+
+/**
+ * Przycisk „przeciwnie” do arkusza zakladu. Kurs bierzemy realny, jesli buk go
+ * wystawia; `fallbackOdds` (np. z serwera) jest awaryjne. Bez zadnego kursu
+ * zwracamy `null` — nie wymyslamy liczb, od ktorych zalezy stawka.
+ */
+export function counterPick(match: any, outcome: string, fallback?: { odds?: number; prob?: number }): Pick | null {
+  const type = mirrorOutcome(outcome, match?.odds?.draw != null);
+  if (!type) return null;
+  const real = oddsForOutcome(match, type);
+  const odds = real?.odds ?? fallback?.odds;
+  if (odds == null) return null;
+  return {
+    type,
+    label: outcomeFullLabel(type),
+    odds,
+    estimated: real?.estimated,
+    prob: fallback?.prob,
+    bookmakerName: real?.bookmakerName,
+    marketLabel: 'Przeciwnie',
+    counter: true,
+  };
+}
+
+// ── Kupony kombo (AKO) ──────────────────────────────────────────────────────
+
+export const isCombo = (b: Bet) => b.kind === 'combo' && !!b.legs?.length;
+
+/** Kurs calego kuponu — iloczyn nog. */
+export const comboOdds = (legs: Array<{ odds: number }>) => legs.reduce((a, l) => a * l.odds, 1);
+
+/**
+ * Szansa na caly kupon = iloczyn szans nog (zakladamy niezaleznosc zdarzen —
+ * dlatego jeden kupon nie powinien miec dwoch typow z tego samego meczu).
+ */
+export const comboProb = (legs: Array<{ userProb?: number; odds: number }>) =>
+  legs.reduce((a, l) => a * (l.userProb ?? 1 / l.odds), 1);
+
+/**
+ * Kurs, po ktorym buk faktycznie placi. Na kuponie noga ze zwrotem (push)
+ * wypada z mnozenia, wiec wygrany kupon placi mniej niz kurs z momentu zapisu.
+ */
+export function payoutOdds(bet: Bet): number {
+  if (!isCombo(bet)) return bet.odds;
+  const live = bet.legs!.filter(l => l.result !== 'void');
+  return live.length ? comboOdds(live) : 1;
+}
+
+/**
+ * Wynik kuponu wprost z nog: jedna przegrana = kupon przegrany, zwroty
+ * wypadaja z kuponu, a kupon czeka dopoki czeka jakakolwiek noga.
+ */
+export function comboResult(legs: BetLeg[]): 'pending' | 'won' | 'lost' | 'void' {
+  if (!legs.length) return 'pending';
+  if (legs.some(l => l.result === 'lost')) return 'lost';
+  if (legs.every(l => l.result === 'void')) return 'void';
+  if (legs.every(l => l.result === 'won' || l.result === 'void')) return 'won';
+  return 'pending';
+}
+
+/** Ligi z kuponu — krotko, zeby zmiescic sie w jednej linijce na liscie. */
+export const comboLeaguesLabel = (legs: BetLeg[]) => {
+  const names = Array.from(new Set(legs.map(l => leagueName(l.league))));
+  return names.length <= 2 ? names.join(' + ') : `${names.length} ligi`;
+};
+
+/** Ile pozycji — po polsku, zeby nie bylo „2 pozycji”. */
+export const legsWord = (n: number) =>
+  n === 1 ? 'pozycja'
+    : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'pozycje'
+      : 'pozycji';
+
+/** Ostatni mecz na kuponie — kupon rozlicza sie dopiero po nim. */
+export const comboLastKickoff = (legs: BetLeg[]): string | null => {
+  const times = legs.map(l => l.commenceTime).filter(Boolean) as string[];
+  if (times.length !== legs.length || !times.length) return null;
+  return times.reduce((a, b) => (new Date(b) > new Date(a) ? b : a));
+};
 
 export interface Profile {
   nickname: string;
@@ -94,7 +255,7 @@ export function parseTotals(outcome: string) {
 export function outcomeLabelOf(o: string): string {
   const fixed: Record<string, string> = {
     home: '1', away: '2', draw: 'X', '1X': '1X', '12': '12', X2: 'X2',
-    btts_yes: 'BTTS: Tak', btts_no: 'BTTS: Nie',
+    btts_yes: 'BTTS: Tak', btts_no: 'BTTS: Nie', combo: 'kupon kombo',
   };
   if (fixed[o]) return fixed[o];
   const t = parseTotals(o);
@@ -110,6 +271,7 @@ export function outcomeFullLabel(o: string): string {
     home: '1 — Dom', away: '2 — Goście', draw: 'X — Remis',
     '1X': '1X — Dom/remis', '12': '12 — Dom/goście', X2: 'X2 — Remis/goście',
     btts_yes: 'Obie strzelą — Tak', btts_no: 'Obie strzelą — Nie',
+    combo: 'Kupon kombo (AKO)',
   };
   if (fixed[o]) return fixed[o];
   const t = parseTotals(o);
@@ -123,7 +285,7 @@ export function outcomeIcon(t: string): string {
   const fixed: Record<string, string> = {
     home: '🏠', away: '✈️', draw: '🤝',
     '1X': '🛡️', '12': '🛡️', X2: '🛡️',
-    btts_yes: '⚽', btts_no: '🚫',
+    btts_yes: '⚽', btts_no: '🚫', combo: '🎟️',
   };
   if (fixed[t]) return fixed[t];
   const tot = parseTotals(t);
@@ -142,11 +304,16 @@ export function relWhen(commenceTime: string) {
   return { when, far: days >= 7 };
 }
 
-export function betHomeAway(bet: Bet) {
+/** Druzyny zakladu albo pojedynczej nogi kuponu — z pol, a jak nie ma, z nazwy meczu. */
+export function betHomeAway(bet: { home?: string; away?: string; match?: string }) {
   if (bet.home && bet.away) return { home: bet.home, away: bet.away };
   const parts = (bet.match || '').split(' vs ');
   return { home: parts[0] || '', away: parts[1] || '' };
 }
+
+/** Zysk (albo strata) z rozstrzygnietego zakladu — kupon placi wg kursu po zwrotach. */
+export const betProfit = (b: Bet) =>
+  b.result === 'won' ? b.betAmt * (payoutOdds(b) - 1) : b.result === 'lost' ? -b.betAmt : 0;
 
 export function computeStats(history: Bet[]) {
   const placed = history.filter(b => b.betAmt > 0);
@@ -156,13 +323,18 @@ export function computeStats(history: Bet[]) {
   const voided = placed.filter(b => b.result === 'void');
   const wins = settled.filter(b => b.result === 'won');
   const staked = settled.reduce((s, b) => s + b.betAmt, 0);
-  const profit = settled.reduce((s, b) => s + (b.result === 'won' ? b.betAmt * (b.odds - 1) : -b.betAmt), 0);
+  // Kupon kombo liczy sie jak jeden zaklad — jedna stawka, jeden wynik, kurs
+  // bedacy iloczynem nog. Bez tego ROI i win rate klamaly.
+  const profit = settled.reduce((s, b) => s + betProfit(b), 0);
+  const combos = placed.filter(isCombo);
   return {
     placedCount: placed.length,
     settledCount: settled.length,
     winsCount: wins.length,
     voidCount: voided.length,
     pendingCount: placed.length - settled.length - voided.length,
+    comboCount: combos.length,
+    singleCount: placed.length - combos.length,
     winRate: settled.length ? (wins.length / settled.length) * 100 : 0,
     staked,
     profit,

@@ -7,6 +7,17 @@ import { coverProbability, expectedHomeMargin, formatLine } from './nfl-spread-m
 
 dotenv.config();
 
+/** Typ przeciwny do rekomendacji — z realnym kursem buka, jesli go wystawia. */
+export interface CounterOutcome {
+    outcomeType: string;
+    outcomeLabel: string;
+    marketLabel: string;
+    odds: number;
+    bookmakerName: string;
+    /** Szansa wg modelu, jesli znamy ja dla tego typu. */
+    ourProbability?: number;
+}
+
 export interface MatchBetRecommendation {
     rank: number;
     marketKey: string;
@@ -22,6 +33,12 @@ export interface MatchBetRecommendation {
     kellyFraction: number;
     fractionalKelly: number;
     edgePercent: number;
+    /**
+     * Co obstawic, jesli user nie wierzy w ten typ — np. przy „ponad 2.5”
+     * jest to „poniżej 2.5” z realnym kursem. Brak pola = buk nie wystawia
+     * przeciwnej strony (albo nie potrafimy jej rozliczyc).
+     */
+    counter?: CounterOutcome;
 }
 
 export interface MatchAnalysis {
@@ -107,6 +124,9 @@ export class MatchAnalysisService {
 
         // Scan all bookmakers + markets and find value
         const candidates: Omit<MatchBetRecommendation, 'rank'>[] = [];
+        // Najlepszy kurs dla KAZDEGO rozliczalnego typu — takze tego bez value.
+        // Z tego bierzemy potem typ przeciwny do rekomendacji.
+        const allOutcomes = new Map<string, CounterOutcome>();
         let marketsChecked = 0;
 
         for (const bm of bookmakers) {
@@ -115,13 +135,26 @@ export class MatchAnalysisService {
                     marketsChecked++;
                     if (outcome.price <= 1.01) continue;
 
-                    const modelKey = this.buildModelKey(mkt.key, outcome, homeTeam, awayTeam);
-                    const modelProb = modelProbs[modelKey];
-                    if (modelProb == null) continue;
-
                     // Bez kanonicznego typu nie damy rady zapisac ani rozliczyc zakladu.
                     const outcomeType = this.canonicalOutcome(mkt.key, outcome, homeTeam, awayTeam);
                     if (!outcomeType) continue;
+
+                    const modelKey = this.buildModelKey(mkt.key, outcome, homeTeam, awayTeam);
+                    const modelProb = modelProbs[modelKey];
+
+                    const known = allOutcomes.get(outcomeType);
+                    if (!known || outcome.price > known.odds) {
+                        allOutcomes.set(outcomeType, {
+                            outcomeType,
+                            outcomeLabel: this.outcomeLabel(mkt.key, outcome, homeTeam, awayTeam),
+                            marketLabel: this.marketLabel(mkt.key, outcome.point),
+                            odds: outcome.price,
+                            bookmakerName: bm.title,
+                            ourProbability: modelProb ?? undefined,
+                        });
+                    }
+
+                    if (modelProb == null) continue;
 
                     const impliedProb = 1 / outcome.price;
                     const edge = modelProb - impliedProb;
@@ -155,10 +188,15 @@ export class MatchAnalysisService {
             if (!existing || c.odds > existing.odds) best.set(key, c);
         }
 
+        const twoWay = !isSoccerSport(sport);
         const top3 = Array.from(best.values())
             .sort((a, b) => b.kellyFraction - a.kellyFraction)
             .slice(0, 3)
-            .map((bet, i) => ({ ...bet, rank: i + 1 }));
+            .map((bet, i) => {
+                const mirror = this.mirrorOutcome(bet.outcomeType, twoWay);
+                const counter = mirror ? allOutcomes.get(mirror) : undefined;
+                return { ...bet, rank: i + 1, ...(counter ? { counter } : {}) };
+            });
 
         console.log(`[MatchAnalysis] marketsChecked=${marketsChecked} candidates=${candidates.length} top3=${top3.length}`);
 
@@ -261,6 +299,29 @@ export class MatchAnalysisService {
             }
         }
         return probs;
+    }
+
+    /**
+     * Typ przeciwny do podanego. Dla handicapu to ta sama linia z drugiej
+     * strony (dom -3.5 → goscie +3.5), dla sumy goli druga strona linii, a w
+     * pilce przeciwienstwem „1” jest „X2”, bo remis tez znaczy „gospodarz nie
+     * wygral”. Musi sie zgadzac z mirrorOutcome() w web/src/helpers.ts.
+     */
+    private mirrorOutcome(outcome: string, twoWay: boolean): string | null {
+        if (twoWay) {
+            if (outcome === 'home') return 'away';
+            if (outcome === 'away') return 'home';
+        }
+        const fixed: Record<string, string> = {
+            home: 'X2', X2: 'home', away: '1X', '1X': 'away', draw: '12', '12': 'draw',
+            btts_yes: 'btts_no', btts_no: 'btts_yes',
+        };
+        if (fixed[outcome]) return fixed[outcome];
+        const t = /^(over|under)_(\d+(?:\.\d+)?)$/.exec(outcome);
+        if (t) return `${t[1] === 'over' ? 'under' : 'over'}_${t[2]}`;
+        const sp = /^spread_(home|away)_(-?\d+(?:\.\d+)?)$/.exec(outcome);
+        if (sp) return `spread_${sp[1] === 'home' ? 'away' : 'home'}_${-parseFloat(sp[2])}`;
+        return null;
     }
 
     /**

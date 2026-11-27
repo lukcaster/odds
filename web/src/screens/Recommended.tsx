@@ -2,9 +2,9 @@ import { useEffect, useState, useCallback } from 'react';
 import { useApp } from '../store';
 import { Header } from '../components/Header';
 import { fetchRecommended, fetchOdds } from '../api';
-import { build1x2Picks, getBankroll, relWhen, outcomeIcon, outcomeFullLabel, parseSpread, fmtDateTime, Pick } from '../helpers';
+import { build1x2Picks, getBankroll, relWhen, outcomeIcon, outcomeFullLabel, outcomeLabelOf, oddsForOutcome, parseSpread, fmtDateTime, Pick } from '../helpers';
 
-function RecCard({ bet, onClick, onInfo, bankroll }: any) {
+function RecCard({ bet, onClick, onInfo, onCoupon, inCoupon, bankroll }: any) {
   const time = fmtDateTime(bet.commenceTime, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const { when, far } = relWhen(bet.commenceTime);
   const kellyPct = (bet.fractionalKelly * 100).toFixed(1);
@@ -38,16 +38,24 @@ function RecCard({ bet, onClick, onInfo, bankroll }: any) {
         </div>
         <div className="rec-kelly-bar"><div className="rec-kelly-fill" style={{ width: `${barWidth}%` }} /></div>
       </div>
-      <div className="rec-cta">📝 Kliknij, aby postawić →</div>
+      <div className="rec-actions">
+        <div className="rec-cta">📝 Postaw lub zmień typ →</div>
+        <button className={`rec-coupon-btn${inCoupon ? ' on' : ''}`}
+          onClick={e => { e.stopPropagation(); onCoupon(); }}>
+          {inCoupon ? '✓ na kuponie' : '🎟️ + kupon'}
+        </button>
+      </div>
     </div>
   );
 }
 
 export function Recommended() {
-  const { profile, navigate, openSheet, showToast, showKellyInfo } = useApp();
+  const { profile, navigate, openSheet, showToast, showKellyInfo, coupon, addToCoupon } = useApp();
   const [bets, setBets] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(true);
   const bankroll = getBankroll(profile);
+  // Ten sam mecz + ten sam typ = pozycja juz jest na kuponie.
+  const onTicket = new Set(coupon.map(l => `${l.matchId}|${l.outcome}`));
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -87,15 +95,31 @@ export function Recommended() {
         return;
       }
 
-      const dcPair: Record<string, string[]> = { '1X': ['home', 'draw'], '12': ['home', 'away'], 'X2': ['draw', 'away'] };
-      let odds: number | null = null;
-      if (dcPair[bet.outcomeType]) {
-        const [a, b] = dcPair[bet.outcomeType].map(k => match.odds[k]);
-        if (a != null && b != null) odds = (a * b) / (a + b);
-      } else if (match.odds[bet.outcomeType] != null) odds = match.odds[bet.outcomeType];
-      if (odds == null) { showToast('Nie udało się wczytać kursu tego typu'); return; }
-      openSheet({ match: sheetMatch, preselect: { type: bet.outcomeType, odds, prob: bet.ourProbability } });
+      const o = oddsForOutcome(match, bet.outcomeType);
+      if (!o) { showToast('Nie udało się wczytać kursu tego typu'); return; }
+      openSheet({ match: sheetMatch, preselect: { type: bet.outcomeType, odds: o.odds, prob: bet.ourProbability } });
     } catch { showToast('Błąd połączenia z serwerem'); }
+  };
+
+  /**
+   * Prosto na kupon, bez arkusza — tego chce sie przy skladaniu AKO z polecanych.
+   * Kurs bierzemy ten z rekomendacji; na kuponie mozna go poprawic na kurs buka.
+   */
+  const addRecToCoupon = (bet: any) => {
+    addToCoupon({
+      matchId: bet.matchId,
+      league: bet.leagueKey,
+      match: `${bet.homeTeam} vs ${bet.awayTeam}`,
+      home: bet.homeTeam,
+      away: bet.awayTeam,
+      commenceTime: bet.commenceTime,
+      outcome: bet.outcomeType,
+      label: outcomeLabelOf(bet.outcomeType),
+      odds: bet.odds,
+      userProb: bet.ourProbability,
+      result: 'pending',
+    });
+    if (bet.estimatedOdds) showToast('Kurs double chance jest szacowany — popraw go na kuponie');
   };
 
   const onInfo = (betAmt: number, kellyPct: string) => showKellyInfo({ betAmt, kellyPct, bankroll });
@@ -108,7 +132,18 @@ export function Recommended() {
         {loading ? <div className="state-box"><div className="spinner" /><p>Ładowanie...</p></div>
           : !bets || !bets.length
             ? <div className="rec-empty"><div style={{ fontSize: 40, marginBottom: 12 }}>📭</div><p>Brak polecanych zakładów.<br />Załaduj kursy lig i wróć tu później.</p></div>
-            : bets.map(bet => <RecCard key={bet.matchId + bet.outcomeType} bet={bet} bankroll={bankroll} onClick={() => openBet(bet)} onInfo={onInfo} />)}
+            : <>
+              <div className="rec-combo-hint">
+                🎟️ Chcesz kupon kombo (AKO)? Dodaj kilka typów przyciskiem <strong>+ kupon</strong>,
+                a potem otwórz kupon z paska na dole i zapisz go jako jeden zakład.
+              </div>
+              {bets.map(bet => (
+                <RecCard key={bet.matchId + bet.outcomeType} bet={bet} bankroll={bankroll}
+                  onClick={() => openBet(bet)} onInfo={onInfo}
+                  onCoupon={() => addRecToCoupon(bet)}
+                  inCoupon={onTicket.has(`${bet.matchId}|${bet.outcomeType}`)} />
+              ))}
+            </>}
       </div>
     </>
   );

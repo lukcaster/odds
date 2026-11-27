@@ -1,25 +1,59 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../store';
 import { Header } from '../components/Header';
-import { Bet, leagueName, outcomeLabelOf, fmtDateTime } from '../helpers';
+import { Bet, comboLeaguesLabel, isCombo, leagueName, legsWord, outcomeLabelOf, payoutOdds, fmtDateTime } from '../helpers';
+
+const BADGE: Record<string, string> = {
+  won: '✓ wygrany', lost: '✗ przegrany', pending: '⏳ oczekuje', void: '↩︎ zwrot stawki',
+};
+const LEG_MARK: Record<string, string> = { won: '✓', lost: '✗', void: '↩︎' };
 
 function BetRow({ bet, onClick }: { bet: Bet; onClick: () => void }) {
-  const badge = { won: '✓ wygrany', lost: '✗ przegrany', pending: '⏳ oczekuje', void: '↩︎ zwrot stawki' } as Record<string, string>;
   const r = bet.result || 'pending';
+  const combo = isCombo(bet);
+  const legs = bet.legs || [];
   const score = bet.homeScore != null && bet.awayScore != null ? ` · wynik ${bet.homeScore}:${bet.awayScore}` : '';
   const kickoff = bet.commenceTime
     ? fmtDateTime(bet.commenceTime, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
     : 'termin nieznany';
+  // Kupon placi wg kursu po zwrotach — pokazujemy ten, ktory realnie wejdzie do kasy.
+  const paid = payoutOdds(bet);
+  const settledLegs = legs.filter(l => l.result && l.result !== 'pending').length;
+
   return (
     <div className="history-item" onClick={onClick} style={{ cursor: 'pointer' }}>
       <div className="history-item-row">
-        <div className="history-item-match">{bet.match}</div>
+        <div className="history-item-match">
+          {combo ? `🎟️ Kupon kombo — ${legs.length} ${legsWord(legs.length)}` : bet.match}
+        </div>
         <div className="history-item-amount">{bet.betAmt} PLN</div>
       </div>
-      <div className="history-item-meta">📅 {kickoff} · {leagueName(bet.league)}</div>
-      <div className="history-item-meta">typ: {outcomeLabelOf(bet.outcome)} · kurs {bet.odds?.toFixed(2)}{score}</div>
+
+      {combo ? <>
+        <div className="history-item-meta">
+          📅 ostatni mecz: {kickoff} · {comboLeaguesLabel(legs)}
+        </div>
+        <div className="history-item-meta">
+          kurs łączny {bet.odds?.toFixed(2)}
+          {Math.abs(paid - bet.odds) > 0.005 && <> → po zwrotach <strong>{paid.toFixed(2)}</strong></>}
+          {' '}· rozstrzygnięte {settledLegs}/{legs.length}
+        </div>
+        <div className="combo-legs">
+          {legs.map((l, i) => (
+            <div key={i} className={`combo-leg-mini ${l.result || 'pending'}`}>
+              <span className="combo-leg-mini-mark">{LEG_MARK[l.result || ''] || '·'}</span>
+              <span className="combo-leg-mini-txt">{l.match} — {l.label || outcomeLabelOf(l.outcome)}</span>
+              <span className="combo-leg-mini-odds">{l.odds.toFixed(2)}</span>
+            </div>
+          ))}
+        </div>
+      </> : <>
+        <div className="history-item-meta">📅 {kickoff} · {leagueName(bet.league)}</div>
+        <div className="history-item-meta">typ: {outcomeLabelOf(bet.outcome)} · kurs {bet.odds?.toFixed(2)}{score}</div>
+      </>}
+
       <div className="history-item-row" style={{ marginTop: 8, alignItems: 'center' }}>
-        <span className={`hist-badge ${r}`}>{badge[r]}</span>
+        <span className={`hist-badge ${r}`}>{BADGE[r]}</span>
         <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--text-dim)' }}>szczegóły ›</span>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useApp } from '../store';
 import { Header } from '../components/Header';
-import { computeStats, Bet } from '../helpers';
+import { computeStats, betProfit, Bet } from '../helpers';
 
 function ProfitChart({ cumulative }: { cumulative: number[] }) {
   const w = 300, h = 120, pad = 10;
@@ -47,7 +47,8 @@ function Dashboard() {
     .filter(b => b.betAmt > 0 && (b.result === 'won' || b.result === 'lost'))
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   let run = 0;
-  const cumulative = settledChrono.map(b => (run += b.result === 'won' ? b.betAmt * (b.odds - 1) : -b.betAmt));
+  // Kupon kombo liczy sie jak jeden zaklad — wg kursu po ewentualnych zwrotach.
+  const cumulative = settledChrono.map(b => (run += betProfit(b)));
 
   return (
     <div className="dash">
@@ -55,7 +56,10 @@ function Dashboard() {
         <div className="dash-stat">
           <div className="dash-stat-val">{s.placedCount}</div>
           <div className="dash-stat-lbl">Postawione</div>
-          <div className="dash-stat-sub">{s.pendingCount} oczekuje · {s.settledCount} rozstrzygnięte</div>
+          <div className="dash-stat-sub">
+            {s.pendingCount} oczekuje · {s.settledCount} rozstrzygnięte
+            {s.comboCount > 0 && <><br />{s.singleCount} pojedynczych · {s.comboCount} 🎟️ kombo</>}
+          </div>
         </div>
         <div className="dash-stat">
           <div className="dash-stat-val">{s.winsCount}<span style={{ fontSize: 14, color: 'var(--text-dim)' }}>/{s.settledCount}</span></div>

@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../store';
 import { Header } from '../components/Header';
 import { fetchAnalysis } from '../api';
-import { getBankroll, fmtDateTime, Pick } from '../helpers';
+import { getBankroll, fmtDateTime, outcomeLabelOf, Pick } from '../helpers';
 
 export function MatchDetail({ params }: { params: { match: any; league: string } }) {
   const { match, league } = params;
-  const { profile, navigate, openSheet } = useApp();
+  const { profile, navigate, openSheet, coupon, addToCoupon } = useApp();
   const [data, setData] = useState<any>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
   const bankroll = getBankroll(profile);
@@ -24,7 +24,7 @@ export function MatchDetail({ params }: { params: { match: any; league: string }
 
   // Te same typy trafiaja do arkusza zakladu, co karty na ekranie — klikniety
   // jest tylko preselectowany, reszta zostaje do przelaczenia.
-  const picks: Pick[] = recs
+  const modelPicks: Pick[] = recs
     .filter((r: any) => r.outcomeType)
     .map((r: any) => ({
       type: r.outcomeType,
@@ -35,11 +35,48 @@ export function MatchDetail({ params }: { params: { match: any; league: string }
       bookmakerName: r.bookmakerName,
     }));
 
+  // Typy przeciwne liczone przez serwer — dla sumy goli i BTTS kursu drugiej
+  // strony nie ma w danych z listy meczow, wiec przychodzi razem z analiza.
+  const seen = new Set(modelPicks.map(p => p.type));
+  const counterPicks: Pick[] = [];
+  for (const r of recs) {
+    const c = r.counter;
+    if (!c || seen.has(c.outcomeType)) continue;
+    seen.add(c.outcomeType);
+    counterPicks.push({
+      type: c.outcomeType,
+      label: c.outcomeLabel,
+      odds: c.odds,
+      prob: c.ourProbability ?? (r.ourProbability != null ? 1 - r.ourProbability : undefined),
+      marketLabel: 'Przeciwnie',
+      bookmakerName: c.bookmakerName,
+      counter: true,
+    });
+  }
+  const picks = [...modelPicks, ...counterPicks];
+
   const placeBet = (rec: any) => openSheet({
     match: { ...match, league },
     picks,
     picksLabel: '1 — Wybierz typ z analizy modelu',
     preselect: { type: rec.outcomeType, odds: rec.odds, prob: rec.ourProbability },
+  });
+
+  // Ten sam klucz meczu co w arkuszu zakladu — zeby kupon nie dublowal pozycji.
+  const matchKey = String(match.id || `${match.homeTeam}|${match.awayTeam}|${match.commenceTime}`);
+  const onTicket = new Set(coupon.map(l => `${l.matchId}|${l.outcome}`));
+  const addRecToCoupon = (rec: any) => addToCoupon({
+    matchId: matchKey,
+    league,
+    match: `${match.homeTeam} vs ${match.awayTeam}`,
+    home: match.homeTeam,
+    away: match.awayTeam,
+    commenceTime: match.commenceTime || null,
+    outcome: rec.outcomeType,
+    label: outcomeLabelOf(rec.outcomeType),
+    odds: rec.odds,
+    userProb: rec.ourProbability,
+    result: 'pending',
   });
 
   return (
@@ -106,7 +143,15 @@ export function MatchDetail({ params }: { params: { match: any; league: string }
                       </div>
                       <div className="bet-stake-amt">{betAmt > 0 ? betAmt + ' PLN' : '< 1 PLN'}</div>
                     </div>
-                    {clickable && <div className="bet-card-cta">📝 Kliknij, aby postawić →</div>}
+                    {clickable && (
+                      <div className="rec-actions">
+                        <div className="rec-cta">📝 Postaw lub zmień typ →</div>
+                        <button className={`rec-coupon-btn${onTicket.has(`${matchKey}|${bet.outcomeType}`) ? ' on' : ''}`}
+                          onClick={e => { e.stopPropagation(); addRecToCoupon(bet); }}>
+                          {onTicket.has(`${matchKey}|${bet.outcomeType}`) ? '✓ na kuponie' : '🎟️ + kupon'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
